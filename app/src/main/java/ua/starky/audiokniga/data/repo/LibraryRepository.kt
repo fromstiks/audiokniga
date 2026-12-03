@@ -25,6 +25,8 @@ import ua.starky.audiokniga.data.model.Chapter
 import ua.starky.audiokniga.data.model.ChapterOrder
 import ua.starky.audiokniga.data.model.DownloadState
 import ua.starky.audiokniga.data.model.SearchResult
+import ua.starky.audiokniga.data.model.SeriesItemStatus
+import ua.starky.audiokniga.data.model.SeriesProgress
 import ua.starky.audiokniga.data.model.SourceMode
 import ua.starky.audiokniga.data.db.CustomSourceEntity
 import ua.starky.audiokniga.data.db.PlaylistBookEntity
@@ -182,6 +184,32 @@ class LibraryRepository(
      */
     suspend fun series(bookId: String): BookSeries? = withContext(Dispatchers.IO) {
         runCatching { ProviderRegistry.forBook(bookId).series(bookId) }.getOrNull()
+    }
+
+    /**
+     * Состояние частей цикла по собственной библиотеке. Части, которых нет в базе,
+     * помечаются UNKNOWN: источник их знает, но приложение их ещё не открывало.
+     */
+    suspend fun seriesStatuses(
+        bookIds: List<String>,
+        downloadedChapterIds: Set<String>,
+    ): Map<String, SeriesItemStatus> = withContext(Dispatchers.IO) {
+        bookIds.associateWith { id ->
+            val book = books.getBook(id)
+                ?: return@associateWith SeriesItemStatus(SeriesProgress.UNKNOWN, offline = false)
+            val chapterList = chapters.getChapters(id)
+            val total = chapterList.size
+            val done = chapterList.count { it.completed }
+            val progress = when {
+                total > 0 && done == total -> SeriesProgress.FINISHED
+                done > 0 || book.lastPositionMs > 0L || book.lastChapterId.isNotBlank() ->
+                    SeriesProgress.IN_PROGRESS
+                else -> SeriesProgress.NOT_STARTED
+            }
+            // Значок офлайна — только когда скачана вся книга, а не часть глав.
+            val offline = total > 0 && chapterList.all { it.id in downloadedChapterIds }
+            SeriesItemStatus(progress, offline)
+        }
     }
 
     /** Запись книги и её глав в базу. Вынесено отдельно: главы приходят разными путями. */

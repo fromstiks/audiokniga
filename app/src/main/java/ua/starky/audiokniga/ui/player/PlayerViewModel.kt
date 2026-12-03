@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ua.starky.audiokniga.app
@@ -18,6 +20,7 @@ import ua.starky.audiokniga.data.model.ChapterOrder
 import ua.starky.audiokniga.data.model.ChapterUi
 import ua.starky.audiokniga.data.model.DownloadState
 import ua.starky.audiokniga.data.model.Playlist
+import ua.starky.audiokniga.data.model.SeriesItemStatus
 import ua.starky.audiokniga.data.model.SourceMode
 import ua.starky.audiokniga.data.provider.ProviderRegistry
 import ua.starky.audiokniga.download.DownloadInfo
@@ -142,6 +145,9 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
     private val seriesState = MutableStateFlow<BookSeries?>(null)
     val series: StateFlow<BookSeries?> = seriesState
 
+    private val seriesStatusState = MutableStateFlow<Map<String, SeriesItemStatus>>(emptyMap())
+    val seriesStatus: StateFlow<Map<String, SeriesItemStatus>> = seriesStatusState
+
     init {
         viewModelScope.launch {
             downloads.observe().collect { downloadInfo.value = it }
@@ -149,6 +155,23 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
         load()
         viewModelScope.launch {
             seriesState.value = runCatching { repo.series(bookId) }.getOrNull()
+        }
+        viewModelScope.launch {
+            // Загрузки тикают процентами постоянно, а состояние частей цикла зависит
+            // только от набора докачанных глав: без distinctUntilChanged каждый тик
+            // бил бы в базу запросами по всем частям сразу.
+            val downloadedIds = downloadInfo
+                .map { info -> info.filterValues { it.state == DownloadState.DOWNLOADED }.keys }
+                .distinctUntilChanged()
+            combine(seriesState, downloadedIds) { series, downloaded -> series to downloaded }
+                .collect { (series, downloaded) ->
+                    val ids = series?.items?.mapNotNull { it.bookId }.orEmpty()
+                    seriesStatusState.value = if (ids.isEmpty()) {
+                        emptyMap()
+                    } else {
+                        runCatching { repo.seriesStatuses(ids, downloaded) }.getOrDefault(emptyMap())
+                    }
+                }
         }
     }
 

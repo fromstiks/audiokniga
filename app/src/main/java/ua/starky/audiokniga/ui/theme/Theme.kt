@@ -31,6 +31,10 @@ data class NeuColors(
     val onAccent: Color,
     /** Цвет всего, что относится к офлайну: скачано, лежит на устройстве. */
     val offline: Color,
+    /** Часть цикла, которую уже дослушали. */
+    val done: Color,
+    /** Часть цикла, которую слушают сейчас. */
+    val reading: Color,
     val line: Color,
     val isDark: Boolean,
 )
@@ -50,6 +54,8 @@ val LightNeu = NeuColors(
     accent = Color(0xFF1B6893),
     onAccent = Color(0xFFFFFFFF),
     offline = Color(0xFF8A6F3D),
+    done = Color(0xFF2F87A6),
+    reading = Color(0xFFBE8A12),
     line = Color(0x1A2B2924),
     isDark = false,
 )
@@ -65,6 +71,8 @@ val DarkNeu = NeuColors(
     accent = Color(0xFFE0605C),
     onAccent = Color(0xFF2A1210),
     offline = Color(0xFFD6A75B),
+    done = Color(0xFF7FC6E0),
+    reading = Color(0xFFE8C45F),
     line = Color(0x1AE8EAEC),
     isDark = true,
 )

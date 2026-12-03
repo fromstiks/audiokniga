@@ -48,6 +48,15 @@ data class BookSeries(
     val items: List<SeriesEntry>,
 )
 
+/** Что приложение знает о части цикла по собственной библиотеке. */
+enum class SeriesProgress { UNKNOWN, NOT_STARTED, IN_PROGRESS, FINISHED }
+
+/** Состояние части цикла: сколько прослушано и лежит ли она на устройстве. */
+data class SeriesItemStatus(
+    val progress: SeriesProgress,
+    val offline: Boolean,
+)
+
 /** Глава = один аудиофайл. */
 data class Chapter(
     val id: String,

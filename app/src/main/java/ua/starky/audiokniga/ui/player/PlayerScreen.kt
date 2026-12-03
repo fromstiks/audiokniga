@@ -53,6 +53,8 @@ import ua.starky.audiokniga.data.model.BookSeries
 import ua.starky.audiokniga.data.model.ChapterUi
 import ua.starky.audiokniga.data.model.DownloadState
 import ua.starky.audiokniga.data.model.SeriesEntry
+import ua.starky.audiokniga.data.model.SeriesItemStatus
+import ua.starky.audiokniga.data.model.SeriesProgress
 import ua.starky.audiokniga.data.model.SourceMode
 import ua.starky.audiokniga.data.provider.ProviderRegistry
 import ua.starky.audiokniga.playback.SleepPlan
@@ -88,6 +90,7 @@ fun PlayerScreen(
     val sleep by viewModel.sleep.collectAsStateWithLifecycle()
     val marks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val series by viewModel.series.collectAsStateWithLifecycle()
+    val seriesStatus by viewModel.seriesStatus.collectAsStateWithLifecycle()
     val c = Neu.colors
     var pickerOpen by remember { mutableStateOf(false) }
     var sleepOpen by remember { mutableStateOf(false) }
@@ -224,7 +227,12 @@ fun PlayerScreen(
 
         series?.let { bookSeries ->
             Spacer(Modifier.height(16.dp))
-            SeriesBlock(series = bookSeries, currentBookId = state.book?.id, onOpen = onOpenBook)
+            SeriesBlock(
+                series = bookSeries,
+                currentBookId = state.book?.id,
+                statuses = seriesStatus,
+                onOpen = onOpenBook,
+            )
         }
 
         Spacer(Modifier.height(28.dp))
@@ -443,7 +451,12 @@ private fun ToolChip(
  * как при любом другом открытии книги по id.
  */
 @Composable
-private fun SeriesBlock(series: BookSeries, currentBookId: String?, onOpen: (String) -> Unit) {
+private fun SeriesBlock(
+    series: BookSeries,
+    currentBookId: String?,
+    statuses: Map<String, SeriesItemStatus>,
+    onOpen: (String) -> Unit,
+) {
     val c = Neu.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -459,6 +472,7 @@ private fun SeriesBlock(series: BookSeries, currentBookId: String?, onOpen: (Str
                     // Часть без ссылки — всегда текущая книга (так её помечает сам сайт);
                     // по id проверяем на случай, если источник когда-нибудь сошлётся и на себя.
                     current = entry.bookId == null || entry.bookId == currentBookId,
+                    status = entry.bookId?.let { statuses[it] },
                     onClick = { entry.bookId?.let(onOpen) },
                 )
             }
@@ -467,29 +481,61 @@ private fun SeriesBlock(series: BookSeries, currentBookId: String?, onOpen: (Str
 }
 
 @Composable
-private fun SeriesChip(entry: SeriesEntry, current: Boolean, onClick: () -> Unit) {
+private fun SeriesChip(
+    entry: SeriesEntry,
+    current: Boolean,
+    status: SeriesItemStatus?,
+    onClick: () -> Unit,
+) {
     val c = Neu.colors
+    val finished = !current && status?.progress == SeriesProgress.FINISHED
+    val inProgress = !current && status?.progress == SeriesProgress.IN_PROGRESS
+    val indexColor = when {
+        current -> c.reading
+        finished || inProgress -> c.done
+        else -> c.inkFaint
+    }
+    val titleColor = when {
+        current || inProgress -> c.ink
+        finished -> c.done
+        else -> c.inkMuted
+    }
     Row(
         Modifier
-            .widthIn(max = 160.dp)
+            .widthIn(min = 150.dp, max = 240.dp)
             .then(
                 if (current) Modifier.neuSunken(RoundedCornerShape(14.dp), depth = 3.dp)
                 else Modifier.neuRaised(RoundedCornerShape(14.dp), elevation = 3.dp)
             )
+            // Жёлтым красим фон и номер, а не название: жёлтый текст на песочном фоне не читается.
+            .then(
+                if (current) Modifier.background(c.reading.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
+                else Modifier
+            )
             .clickable(enabled = !current, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(entry.index, color = c.inkFaint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        if (finished) {
+            Icon(AppIcons.Check, null, tint = c.done, modifier = Modifier.size(12.dp))
+        }
+        Text(entry.index, color = indexColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text(
             entry.title,
-            color = if (current) c.ink else c.inkMuted,
-            fontSize = 11.5.sp,
+            color = titleColor,
+            fontSize = 13.sp,
             fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            // Без веса длинное название забирает всю строку, и значку офлайна
+            // справа не достаётся ширины; fill = false оставляет карточку узкой,
+            // когда название короткое.
+            modifier = Modifier.weight(1f, fill = false),
         )
+        if (status?.offline == true) {
+            Icon(AppIcons.Offline, null, tint = c.offline, modifier = Modifier.size(12.dp))
+        }
     }
 }
 

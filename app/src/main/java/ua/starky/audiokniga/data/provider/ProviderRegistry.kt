@@ -14,6 +14,7 @@ object ProviderRegistry {
         ArchiveOrgProvider(),
         LibriVoxProvider(),
         KnigavuheProvider(),
+        YouTubeProvider(),
         PodcastProvider(),
         RssProvider(),
     )

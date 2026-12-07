@@ -1,12 +1,15 @@
 package ua.starky.audiokniga.download
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.starky.audiokniga.data.model.Chapter
 import ua.starky.audiokniga.data.model.DownloadState
+import ua.starky.audiokniga.data.provider.YouTubeStreams
 
 data class DownloadInfo(
     val state: DownloadState,
@@ -30,6 +34,8 @@ data class DownloadInfo(
  */
 @OptIn(UnstableApi::class)
 class DownloadTracker(private val context: Context) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val manager: DownloadManager get() = DownloadModule.downloadManager(context)
 
@@ -93,16 +99,32 @@ class DownloadTracker(private val context: Context) {
      * @return null, если всё в порядке, иначе — причина, которую можно показать.
      * Раньше сбой запуска сервиса терялся, и нажатие на «скачать» просто ничего не делало.
      */
-    fun download(chapter: Chapter): String? = runCatching {
+    fun download(chapter: Chapter): String? {
+        if (chapter.audioUrl.startsWith("${YouTubeStreams.SCHEME}://")) {
+            // У YouTube ссылка на поток живёт часы, поэтому свежую берём прямо перед
+            // постановкой в очередь. Разбор идёт в фоне, чтобы не вешать экран.
+            scope.launch {
+                val resolved = runCatching { YouTubeStreams.resolve(Uri.parse(chapter.audioUrl)) }
+                resolved.getOrNull()?.let { enqueue(chapter, it.toString()) }
+            }
+            return null
+        }
+        return enqueue(chapter, chapter.audioUrl)
+    }
+
+    private fun enqueue(chapter: Chapter, url: String): String? = runCatching {
         DownloadService.sendAddDownload(
             context,
             AudioDownloadService::class.java,
-            DownloadModule.buildRequest(chapter.id, chapter.audioUrl),
+            DownloadModule.buildRequest(chapter.id, url, chapter.youTubeKey()),
             // Загрузка должна пережить сворачивание приложения, а с Android 8
             // это возможно только для сервиса переднего плана.
             /* foreground = */ true,
         )
     }.exceptionOrNull()?.let { it.message ?: it::class.java.simpleName }
+
+    private fun Chapter.youTubeKey(): String? =
+        audioUrl.takeIf { it.startsWith("${YouTubeStreams.SCHEME}://") }
 
     /** Ставит в очередь все главы и возвращает первую ошибку, не бросая остальные. */
     fun downloadAll(chapters: List<Chapter>): String? {

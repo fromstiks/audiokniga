@@ -80,6 +80,12 @@ object DownloadModule {
             .setUpstreamDataSourceFactory(upstreamFactory(context))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
-    fun buildRequest(chapterId: String, url: String): DownloadRequest =
-        DownloadRequest.Builder(chapterId, android.net.Uri.parse(url)).build()
+    /**
+     * [cacheKey] нужен для YouTube: качаем по временной ссылке, а искать в кэше надо
+     * по `yt://<id>` — иначе скачанное не найдётся при воспроизведении.
+     */
+    fun buildRequest(chapterId: String, url: String, cacheKey: String? = null): DownloadRequest =
+        DownloadRequest.Builder(chapterId, android.net.Uri.parse(url))
+            .apply { if (cacheKey != null) setCustomCacheKey(cacheKey) }
+            .build()
 }

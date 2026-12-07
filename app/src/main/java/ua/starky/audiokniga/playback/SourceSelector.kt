@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import ua.starky.audiokniga.data.model.SourceMode
+import ua.starky.audiokniga.data.provider.YouTubeStreams
 import ua.starky.audiokniga.download.DownloadModule
 import java.util.concurrent.atomic.AtomicReference
 
@@ -60,12 +61,27 @@ private class ModeAwareDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source = select(dataSpec.uri)
+        val spec = resolveYouTube(dataSpec)
+        val source = select(spec.uri)
         if (listenersAttachedTo.add(source)) {
             listeners.forEach { source.addTransferListener(it) }
         }
         active = source
-        return source.open(dataSpec)
+        return source.open(spec)
+    }
+
+    /**
+     * У YouTube в базе лежит `yt://<videoId>`, а не адрес потока: он живёт часы.
+     * `key` при этом фиксируем как `yt://…`, чтобы скачанное и кэш находились
+     * по одному и тому же ключу. В офлайне ссылку не трогаем — вдруг файл уже скачан.
+     */
+    private fun resolveYouTube(dataSpec: DataSpec): DataSpec {
+        if (dataSpec.uri.scheme != YouTubeStreams.SCHEME) return dataSpec
+        val builder = dataSpec.buildUpon().setKey(dataSpec.uri.toString())
+        if (mode.get() != SourceMode.OFFLINE) {
+            builder.setUri(YouTubeStreams.resolve(dataSpec.uri))
+        }
+        return builder.build()
     }
 
     private fun select(uri: Uri): DataSource = when {

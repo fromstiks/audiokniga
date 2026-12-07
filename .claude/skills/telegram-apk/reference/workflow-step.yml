@@ -1,0 +1,40 @@
+# Шаг для GitHub Actions: отправка собранного APK в Telegram.
+# Вставить в job после сборки APK. Путь к APK поправить под свой проект.
+#
+# Секреты заводятся в Settings → Secrets and variables → Actions:
+#   TELEGRAM_BOT_TOKEN — токен от @BotFather
+#   TELEGRAM_CHAT_ID   — идентификатор чата
+#
+# Запасное значение для chat_id не подставлять: в публичном репозитории
+# он виден всем.
+
+      - name: Отправить APK в Telegram
+        if: success()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          # Без секретов отправку пропускаем, а сборку не роняем: на форках и в
+          # чужих пулл-реквестах секретов нет, и APK остаётся в Artifacts.
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then
+            echo "Секреты Telegram не заданы — отправку пропускаю."
+            echo "APK доступен в разделе Artifacts этого запуска."
+            exit 0
+          fi
+          bash .claude/skills/telegram-apk/scripts/send-apk.sh \
+            app/build/outputs/apk/debug
+
+# Если APK нужен только при push в ветку, а в пулл-реквестах не нужен,
+# добавить к шагу:
+#   if: success() && github.event_name == 'push'
+#
+# Рядом полезно держать и публикацию артефакта — тогда сборка остаётся
+# доступной, даже когда Telegram недоступен или файл перерос 50 МБ:
+#
+#      - name: Опубликовать APK как артефакт сборки
+#        uses: actions/upload-artifact@v4
+#        with:
+#          name: debug-apk
+#          path: app/build/outputs/apk/debug/*.apk
+#          if-no-files-found: error
+#          retention-days: 30

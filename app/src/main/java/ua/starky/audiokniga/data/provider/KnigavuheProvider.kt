@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Сайт не отдаёт ни API, ни ленты: карточки и главы приходится разбирать из HTML,
  * а список треков — из inline-вызова `new BookPlayer(<id>, [...])` на странице книги.
  * Порядок разбора повторяет проверенный внешний парсер этого же сайта (`kvuhe.py`),
- * поэтому селекторы здесь те же: `.bookkitem` в выдаче, `.book_title_name` и
+ * поэтому селекторы здесь те же: `.bookitem` в выдаче, `.book_title_name` и
  * `.book_blue_block` в карточке, `.book_playlist_item` — запасной список глав.
  *
  * Отдельная тонкость — мобильная вёрстка. С мобильным User-Agent сайт отдаёт совсем
@@ -208,29 +208,29 @@ class KnigavuheProvider : AudiobookProvider {
     /** Карточки листинга и поиска. Разметка у них одна и та же. */
     private fun parseCards(doc: Document): List<Card> {
         val cards = mutableListOf<Card>()
-        for (node in doc.select(".bookkitem")) {
-            val link = node.selectFirst("a.bookkitem_cover") ?: continue
+        for (node in doc.select(".bookitem")) {
+            val link = node.selectFirst("a.bookitem_cover") ?: continue
             val url = link.absUrl("href").ifBlank { absolute(link.attr("href")) }
             if (url.isBlank()) continue
 
-            val titleTag = node.selectFirst("div.bookkitem_name a.bookkitem_name")
-                ?: node.selectFirst("a.bookkitem_name")
-            val cover = node.selectFirst("img.bookkitem_cover_img")
+            val titleTag = node.selectFirst("div.bookitem_name a.bookitem_name")
+                ?: node.selectFirst("a.bookitem_name")
+            val cover = node.selectFirst("img.bookitem_cover_img")
                 ?.let { img -> img.absUrl("src").ifBlank { absolute(img.attr("src")) } }
                 ?.takeIf { it.isNotBlank() }
 
             // Длительность лежит в отдельном блоке меты, рядом с иконкой часов.
-            val duration = node.select("div.bookkitem_meta_block")
-                .firstOrNull { block -> block.select("span.bookkitem_icon").any { it.hasClass("-time") } }
-                ?.selectFirst(".bookkitem_meta_time")
+            val duration = node.select("div.bookitem_meta_block")
+                .firstOrNull { block -> block.select("span.bookitem_icon").any { it.hasClass("-time") } }
+                ?.selectFirst(".bookitem_meta_time")
                 ?.text()
 
             cards += Card(
                 url = url,
                 title = titleTag?.text()?.norm().orEmpty(),
-                author = namesOf(node.select("span.bookkitem_author a")).joinToString(", "),
+                author = namesOf(node.select("span.bookitem_author a")).joinToString(", "),
                 cover = cover,
-                description = node.selectFirst("div.bookkitem_about")?.text()?.norm()
+                description = node.selectFirst("div.bookitem_about")?.text()?.norm()
                     ?.takeIf { it.isNotBlank() },
                 durationSec = humanDurationSeconds(duration),
             )

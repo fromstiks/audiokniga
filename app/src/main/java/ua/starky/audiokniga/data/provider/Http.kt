@@ -1,11 +1,13 @@
 package ua.starky.audiokniga.data.provider
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -41,6 +43,10 @@ object Http {
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
+            // Googlevideo и YouTube иногда рвут HTTP/2-соединение при параллельных
+            // Range-запросах. HTTP/1.1 даёт каждому запросу отдельное соединение
+            // и не ломается на их мультиплексировании.
+            .protocols(listOf(Protocol.HTTP_1_1))
             .dispatcher(okhttp3.Dispatcher().apply {
                 maxRequests = 64
                 maxRequestsPerHost = 16
@@ -68,6 +74,7 @@ object Http {
         url: String,
         headers: Map<String, String> = emptyMap(),
         userAgent: String = USER_AGENT,
+        httpClient: OkHttpClient = client,
     ): Response = withContext(Dispatchers.IO) {
         val request = try {
             val builder = Request.Builder().url(url)
@@ -80,27 +87,31 @@ object Http {
             throw ProviderException("адрес записан неверно: $url", e)
         }
 
-        val call = client.newCall(request)
-        val response = try {
-            // Через enqueue, а не execute: так запрос можно отменить вместе с экраном
-            // или по таймауту корутины, а не ждать его в заблокированном потоке.
-            call.await()
-        } catch (e: IOException) {
-            throw ProviderException(networkMessage(e, url), e)
-        }
-
-        response.use { result ->
-            if (!result.isSuccessful) {
-                throw ProviderException("ответил ${result.code} ${result.message}")
+        var lastError: IOException? = null
+        for (attempt in 0..2) {
+            try {
+                // Через enqueue, а не execute: так запрос можно отменить вместе с экраном
+                // или по таймауту корутины, а не ждать его в заблокированном потоке.
+                val response = httpClient.newCall(request).await()
+                return@withContext response.use { result ->
+                    if (!result.isSuccessful) {
+                        throw ProviderException("ответил ${result.code} ${result.message}")
+                    }
+                    val body = result.body?.string()
+                        ?: throw ProviderException("вернул пустой ответ")
+                    Response(
+                        body = body,
+                        contentType = result.header("Content-Type").orEmpty().lowercase(),
+                        url = result.request.url.toString(),
+                    )
+                }
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == 2) throw ProviderException(networkMessage(e, url), e)
+                delay(300L * (attempt + 1))
             }
-            val body = result.body?.string()
-                ?: throw ProviderException("вернул пустой ответ")
-            Response(
-                body = body,
-                contentType = result.header("Content-Type").orEmpty().lowercase(),
-                url = result.request.url.toString(),
-            )
         }
+        throw ProviderException(networkMessage(lastError ?: IOException("нет ответа"), url), lastError)
     }
 
     private suspend fun Call.await(): okhttp3.Response = suspendCancellableCoroutine { continuation ->

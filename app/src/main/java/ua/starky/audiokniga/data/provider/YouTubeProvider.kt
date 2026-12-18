@@ -1,7 +1,9 @@
 package ua.starky.audiokniga.data.provider
 
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import ua.starky.audiokniga.data.model.Book
 import ua.starky.audiokniga.data.model.BookDetails
@@ -36,11 +38,19 @@ class YouTubeProvider : AudiobookProvider {
 
             parseLink(trimmed)?.let { return@withContext listOf(it) }
 
-            runCatching { YouTubeEngine.search(trimmed, SEARCH_LIMIT) }
-                .map { hits -> hits.map(::toSearchResult) }
-                .getOrElse { error ->
-                    throw ProviderException(error.message ?: "YouTube не ответил", error)
+            var lastError: Throwable? = null
+            for (attempt in 0..1) {
+                try {
+                    val hits = YouTubeEngine.search(trimmed, SEARCH_LIMIT)
+                    return@withContext hits.map(::toSearchResult)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    if (attempt == 0) delay(500)
                 }
+            }
+            throw ProviderException(lastError?.message ?: "YouTube не ответил", lastError)
         }
 
     override suspend fun details(bookId: String): BookDetails = withContext(Dispatchers.IO) {

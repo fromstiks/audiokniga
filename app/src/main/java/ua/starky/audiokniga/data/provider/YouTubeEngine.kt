@@ -168,6 +168,7 @@ object YouTubeEngine {
             url = "https://www.youtube.com/results?search_query=${query.encodeQuery()}",
             headers = mapOf("Accept-Language" to "ru,en;q=0.8"),
             userAgent = DESKTOP_USER_AGENT,
+            httpClient = Http.mediaClient,
         ).body
         val data = extractInitialData(html) ?: return emptyList()
         val root = Json.parseToJsonElement(data)
@@ -404,16 +405,29 @@ private class OkHttpDownloader(private val client: OkHttpClient) : Downloader() 
         }
         val body = request.dataToSend()?.toRequestBody()
         builder.method(request.httpMethod(), body)
+        val httpRequest = builder.build()
 
-        client.newCall(builder.build()).execute().use { response ->
-            return NpResponse(
-                response.code,
-                response.message,
-                response.headers.toMultimap(),
-                response.body?.string().orEmpty(),
-                response.request.url.toString(),
-            )
+        var lastError: IOException? = null
+        for (attempt in 0..2) {
+            try {
+                client.newCall(httpRequest).execute().use { response ->
+                    return NpResponse(
+                        response.code,
+                        response.message,
+                        response.headers.toMultimap(),
+                        response.body?.string().orEmpty(),
+                        response.request.url.toString(),
+                    )
+                }
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == 2) throw e
+                // Соединение с YouTube иногда сбрасывается; повторяем запрос,
+                // а не отдаём пользователю пустую вкладку с «Connection reset».
+                Thread.sleep(300L * (attempt + 1))
+            }
         }
+        throw lastError ?: IOException("YouTube не ответил")
     }
 }
 

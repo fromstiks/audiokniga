@@ -180,6 +180,16 @@ private class ParallelYouTubeDataSource(
         }
         if (length <= 0) return 0L
 
+        // Некоторые потоки (например, Opus) отдают Range только с нулевого байта.
+        // Один запрос на смещении сразу показывает, можно ли резать файл на куски;
+        // если нельзя — честно качаем одним соединением, а не ловим 403 на каждом.
+        if (length > CHUNK_BYTES && !supportsRange(probe.url, start + CHUNK_BYTES)) {
+            val single = OkHttpDataSource.Factory(client).setUserAgent(userAgent).createDataSource()
+            listeners.forEach(single::addTransferListener)
+            fallback = single
+            return single.open(resolvedSpec)
+        }
+
         startPosition = start
         endPosition = start + length - 1
         totalChunks = ((length + CHUNK_BYTES - 1) / CHUNK_BYTES).toInt()
@@ -348,6 +358,26 @@ private class ParallelYouTubeDataSource(
         throw lastError ?: IOException("YouTube не отдал часть файла")
     }
 
+    /** Проверяет, что сервер отдаёт Range не только с нулевой позиции. */
+    private fun supportsRange(url: String, offset: Long): Boolean {
+        val call = client.newCall(
+            Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Range", "bytes=$offset-$offset")
+                .get()
+                .build()
+        )
+        calls.add(call)
+        return try {
+            call.execute().use { response -> response.code == 206 }
+        } catch (e: IOException) {
+            false
+        } finally {
+            calls.remove(call)
+        }
+    }
+
     private fun probe(initialUrl: String, position: Long, videoId: String?): Probe {
         var url = initialUrl
         var lastError: IOException? = null
@@ -466,7 +496,11 @@ private class ParallelYouTubeDataSource(
     )
 
     private companion object {
-        /** Чем мельче кусок, тем ровнее прогресс; чем крупнее — тем меньше запросов. */
+        /**
+         * 1 МБ: на замерах четыре соединения по 1 МБ дали около 5–6 МБ/с против
+         * ~1,4 МБ/с у одного потока. Куски 2–8 МБ оказались медленнее: YouTube
+         * режет скорость длинному запросу, а короткие успевают проскочить.
+         */
         const val CHUNK_BYTES = 1024 * 1024L
         const val WORKERS = 4
 

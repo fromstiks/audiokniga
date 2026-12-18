@@ -152,9 +152,13 @@ object YouTubeEngine {
 
     /** M4A надёжнее на Android; Opus берём, если M4A нет. */
     private fun pickAudio(streams: List<AudioStream>): String? {
-        val m4a = streams.filter { it.format?.name.orEmpty().startsWith("M4A") }
+        // NewPipe называет форматы строчными буквами: «m4a» и «WebM Opus».
+        // Раньше сравнение было регистрозависимым, и вместо M4A выбирался Opus:
+        // у него ссылка не принимает Range с ненулевого байта, поэтому параллельная
+        // загрузка получала 403 на каждом куске, кроме первого.
+        val m4a = streams.filter { it.format?.name.orEmpty().contains("m4a", ignoreCase = true) }
             .maxByOrNull { it.averageBitrate }
-        val opus = streams.filter { it.format?.name.orEmpty().contains("OPUS") }
+        val opus = streams.filter { it.format?.name.orEmpty().contains("opus", ignoreCase = true) }
             .maxByOrNull { it.averageBitrate }
         return (m4a ?: opus ?: streams.maxByOrNull { it.averageBitrate })?.content
     }

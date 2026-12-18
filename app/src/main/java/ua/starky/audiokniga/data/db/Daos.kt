@@ -21,8 +21,15 @@ interface BookDao {
     @Query("SELECT id FROM books ORDER BY lastOpenedAt DESC, addedAt DESC LIMIT 1")
     suspend fun lastOpenedId(): String?
 
+    /** Вся таблица — для резервной копии в папке с книгами. */
+    @Query("SELECT * FROM books ORDER BY lastOpenedAt DESC, addedAt DESC")
+    suspend fun getAll(): List<BookEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(book: BookEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(books: List<BookEntity>)
 
     @Query("UPDATE books SET sourceMode = :mode WHERE id = :bookId")
     suspend fun setSourceMode(bookId: String, mode: Int)
@@ -57,6 +64,9 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters WHERE bookId = :bookId ORDER BY chapterIndex ASC")
     suspend fun getChapters(bookId: String): List<ChapterEntity>
 
+    @Query("SELECT * FROM chapters")
+    suspend fun getAll(): List<ChapterEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(chapters: List<ChapterEntity>)
 
@@ -85,8 +95,14 @@ interface CustomSourceDao {
     @Query("SELECT * FROM custom_sources ORDER BY addedAt ASC")
     fun observeAll(): Flow<List<CustomSourceEntity>>
 
+    @Query("SELECT * FROM custom_sources ORDER BY addedAt ASC")
+    suspend fun getAll(): List<CustomSourceEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(source: CustomSourceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(sources: List<CustomSourceEntity>)
 
     @Query("UPDATE custom_sources SET enabled = :enabled WHERE id = :id")
     suspend fun setEnabled(id: String, enabled: Boolean)
@@ -118,8 +134,20 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_books")
     fun observeMemberships(): Flow<List<PlaylistBookEntity>>
 
+    @Query("SELECT * FROM playlists ORDER BY createdAt ASC")
+    suspend fun getAllPlaylists(): List<PlaylistEntity>
+
+    @Query("SELECT * FROM playlist_books")
+    suspend fun getAllMemberships(): List<PlaylistBookEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(playlist: PlaylistEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(playlists: List<PlaylistEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addBooks(links: List<PlaylistBookEntity>)
 
     @Query("UPDATE playlists SET name = :name WHERE id = :playlistId")
     suspend fun rename(playlistId: String, name: String)
@@ -151,8 +179,14 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC")
     fun observeForBook(bookId: String): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks")
+    suspend fun getAll(): List<BookmarkEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(bookmark: BookmarkEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(bookmarks: List<BookmarkEntity>)
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
     suspend fun delete(id: String)

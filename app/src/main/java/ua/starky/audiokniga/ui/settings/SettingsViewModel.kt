@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ua.starky.audiokniga.app
+import ua.starky.audiokniga.data.backup.LibraryBackup
 import ua.starky.audiokniga.data.local.LocalImporter
 import ua.starky.audiokniga.data.model.CustomSource
 import ua.starky.audiokniga.data.provider.SourceListFormat
@@ -72,9 +73,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun scan(uri: Uri) {
         _scanning.value = true
-        runCatching { LocalImporter.scanLibrary(getApplication<Application>(), uri) }
+        val app = getApplication<Application>()
+        runCatching { LocalImporter.scanLibrary(app, uri) }
             .onSuccess { books ->
                 books.forEach { repo.importLocal(it) }
+                runCatching { LibraryBackup.import(app, uri) }
+                runCatching { LibraryBackup.export(app, uri) }
                 _scanning.value = false
                 // Голое число ничего не объясняет, когда книг нашлось меньше, чем ожидалось:
                 // человек не может понять, какую папку приложение не заметило и почему.

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import ua.starky.audiokniga.data.backup.LibraryBackupSync
 import ua.starky.audiokniga.data.provider.ProviderRegistry
 import ua.starky.audiokniga.data.repo.LibraryRepository
 import ua.starky.audiokniga.download.DownloadModule
@@ -27,6 +28,10 @@ class App : Application() {
     lateinit var downloads: DownloadTracker
         private set
     lateinit var settings: SettingsStore
+        private set
+
+    /** Зеркало базы библиотеки в папке с книгами. */
+    lateinit var backupSync: LibraryBackupSync
         private set
 
     /** Один плеер на приложение: его показывают и полка, и экран книги. */
@@ -51,6 +56,9 @@ class App : Application() {
         repository = LibraryRepository(this, downloads)
         settings = SettingsStore(this)
         playback = PlaybackController(this, repository, downloads, scope)
+
+        // База библиотеки и отметок дублируется в выбранную папку с книгами.
+        backupSync = LibraryBackupSync(this, settings, scope).also { it.start() }
 
         // Источники, добавленные пользователем, должны участвовать в поиске сразу
         // после добавления — поэтому реестр подписан на таблицу, а не читает её однажды.

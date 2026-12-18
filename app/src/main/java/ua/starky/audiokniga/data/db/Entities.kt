@@ -3,8 +3,10 @@ package ua.starky.audiokniga.data.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 @Entity(tableName = "books")
+@Serializable
 data class BookEntity(
     @PrimaryKey val id: String,
     val providerId: String,
@@ -33,6 +35,7 @@ data class BookEntity(
     tableName = "chapters",
     indices = [Index("bookId"), Index(value = ["bookId", "chapterIndex"], unique = true)],
 )
+@Serializable
 data class ChapterEntity(
     @PrimaryKey val id: String,
     val bookId: String,
@@ -46,6 +49,7 @@ data class ChapterEntity(
 )
 
 @Entity(tableName = "custom_sources")
+@Serializable
 data class CustomSourceEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -55,6 +59,7 @@ data class CustomSourceEntity(
 )
 
 @Entity(tableName = "playlists")
+@Serializable
 data class PlaylistEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -67,6 +72,7 @@ data class PlaylistEntity(
     primaryKeys = ["playlistId", "bookId"],
     indices = [Index("bookId")],
 )
+@Serializable
 data class PlaylistBookEntity(
     val playlistId: String,
     val bookId: String,
@@ -76,6 +82,7 @@ data class PlaylistBookEntity(
 /** Отмеченный момент в книге. Глава хранится идентификатором: её номер зависит
  *  от выбранного порядка и от режима источника, а идентификатор — нет. */
 @Entity(tableName = "bookmarks", indices = [Index("bookId")])
+@Serializable
 data class BookmarkEntity(
     @PrimaryKey val id: String,
     val bookId: String,

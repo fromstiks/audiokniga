@@ -239,9 +239,11 @@ class LibraryRepository(
                 chapterOrder = existing?.chapterOrder ?: 0,
             )
         )
+        val previousChapters = chapters.getChapters(bookId).associateBy { it.id }
         chapters.replaceForBook(
             bookId,
             details.chapters.map { chapter ->
+                val old = previousChapters[chapter.id]
                 ChapterEntity(
                     id = chapter.id,
                     bookId = bookId,
@@ -250,6 +252,10 @@ class LibraryRepository(
                     audioUrl = chapter.audioUrl,
                     durationMs = chapter.durationMs,
                     sizeBytes = chapter.sizeBytes,
+                    // Повторное сканирование папки не должно сбрасывать прогресс
+                    // по главам и отметку «дослушано».
+                    positionMs = old?.positionMs ?: 0L,
+                    completed = old?.completed ?: false,
                 )
             }
         )

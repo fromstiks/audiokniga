@@ -221,11 +221,15 @@ object LocalImporter {
      * и книга на полке перестанет играть.
      */
     private fun persist(context: Context, uri: Uri) {
+        val read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val write = android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // Папка нужна не только для чтения книг: рядом с ними приложение хранит
+        // файл базы, поэтому просим и запись. Если провайдер даёт только чтение —
+        // откатываемся на чтение, книги всё равно должны открываться.
         runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
+            context.contentResolver.takePersistableUriPermission(uri, read or write)
+        }.recoverCatching {
+            context.contentResolver.takePersistableUriPermission(uri, read)
         }
     }
 

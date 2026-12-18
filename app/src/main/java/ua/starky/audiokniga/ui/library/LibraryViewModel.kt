@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ua.starky.audiokniga.app
+import ua.starky.audiokniga.data.backup.LibraryBackup
 import ua.starky.audiokniga.data.local.LocalImporter
 import ua.starky.audiokniga.data.model.Book
 import ua.starky.audiokniga.data.model.Playlist
@@ -110,16 +111,22 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun scanAndImport(uri: Uri) {
         _importing.value = true
-        runCatching { LocalImporter.scanLibrary(getApplication<Application>(), uri) }
+        val app = getApplication<Application>()
+        runCatching { LocalImporter.scanLibrary(app, uri) }
             .onSuccess { books ->
                 _importing.value = false
+                books.forEach { repo.importLocal(it) }
+                // Файл базы лежит рядом с книгами: сначала поднимаем из него
+                // отметки и закладки, затем обновляем файл уже с локальными
+                // изменениями.
+                runCatching { LibraryBackup.import(app, uri) }
+                runCatching { LibraryBackup.export(app, uri) }
                 if (books.isEmpty()) {
                     _message.value = "Аудиофайлов не нашлось ни в папке, ни во вложенных " +
                         "(глубже трёх уровней приложение не ищет). Поддерживаются mp3, " +
                         "m4a, m4b, ogg, oga, opus, aac, wav, flac."
                     return@onSuccess
                 }
-                books.forEach { repo.importLocal(it) }
                 _message.value = if (books.size == 1) {
                     val details = books.first()
                     "Добавлено: «${details.book.title}», " +

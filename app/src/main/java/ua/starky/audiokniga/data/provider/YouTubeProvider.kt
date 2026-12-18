@@ -142,7 +142,7 @@ class YouTubeProvider : AudiobookProvider {
         const val ID = "youtube"
         private const val VIDEO_PREFIX = "video:"
         private const val PLAYLIST_PREFIX = "playlist:"
-        private const val SEARCH_LIMIT = 30
+        private const val SEARCH_LIMIT = 60
         private const val MAX_CHAPTERS = 500
 
         /** Обложкой служит стандартный кадр YouTube — своего постера у видео нет. */

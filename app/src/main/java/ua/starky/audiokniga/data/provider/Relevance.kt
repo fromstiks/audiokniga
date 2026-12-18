@@ -15,7 +15,7 @@ object Relevance {
     private val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
 
     fun words(query: String): List<String> =
-        query.lowercase().split(SEPARATORS).filter { it.length >= 2 }
+        normalize(query).split(SEPARATORS).filter { it.length >= 2 }
 
     /**
      * Основа слова. Русский язык склоняет всё подряд: «карика» в запросе и «Карик»
@@ -39,12 +39,14 @@ object Relevance {
 
     fun score(book: Book, query: String, words: List<String>): Int {
         val haystack = book.haystack()
+        val title = normalize(book.title)
+        val author = normalize(book.author)
         var score = 0
-        if (query.length >= 3 && haystack.contains(query.lowercase())) score += 10
+        if (query.length >= 3 && haystack.contains(normalize(query))) score += 10
         for (word in words) {
             val s = stem(word)
-            if (book.title.lowercase().contains(s)) score += 3
-            if (book.author.lowercase().contains(s)) score += 2
+            if (title.contains(s)) score += 3
+            if (author.contains(s)) score += 2
         }
         // Совпадение целым словом ценнее совпадения началом.
         for (word in words) if (haystack.contains(word)) score += 1
@@ -70,5 +72,8 @@ object Relevance {
         return words.isNotEmpty() && keep(book, words)
     }
 
-    private fun Book.haystack(): String = (title + " " + author).lowercase()
+    /** «ё» и «е» для поиска — одна буква: «Рожденный» должен находить «Рождённый». */
+    private fun normalize(text: String): String = text.lowercase().replace('ё', 'е')
+
+    private fun Book.haystack(): String = normalize(title + " " + author)
 }

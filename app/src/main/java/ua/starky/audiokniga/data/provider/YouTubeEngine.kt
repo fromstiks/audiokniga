@@ -29,6 +29,9 @@ object YouTubeEngine {
 
     private const val URL_TTL_MS = 2 * 60 * 60 * 1000L
 
+    /** Сколько страниц выдачи имеет смысл обойти за один поиск. */
+    private const val MAX_SEARCH_PAGES = 4
+
     private val resolved = ConcurrentHashMap<String, Resolved>()
 
     @Volatile
@@ -56,31 +59,43 @@ object YouTubeEngine {
         val hits = mutableListOf<YtHit>()
         val seen = HashSet<String>()
 
-        for (item in extractor.initialPage.items) {
-            when (item) {
-                is StreamInfoItem -> {
-                    val id = videoIdOf(item.url) ?: continue
-                    if (!seen.add("v:$id")) continue
-                    hits += YtHit(
-                        kind = YtHit.Kind.VIDEO,
-                        id = id,
-                        title = item.name,
-                        author = item.uploaderName ?: "YouTube",
-                        durationSeconds = item.duration,
-                    )
+        // Одной страницы мало: YouTube отдаёт около 20 позиций, и нужная книга
+        // может оказаться на следующей. Листаем, пока не наберём limit или не
+        // кончатся страницы; ошибку продолжения глотаем — уже найденное важнее.
+        var page = extractor.initialPage
+        var pagesFetched = 1
+        while (hits.size < limit) {
+            for (item in page.items) {
+                when (item) {
+                    is StreamInfoItem -> {
+                        val id = videoIdOf(item.url) ?: continue
+                        if (!seen.add("v:$id")) continue
+                        hits += YtHit(
+                            kind = YtHit.Kind.VIDEO,
+                            id = id,
+                            title = item.name,
+                            author = item.uploaderName ?: "YouTube",
+                            durationSeconds = item.duration,
+                        )
+                    }
+                    is PlaylistInfoItem -> {
+                        val id = playlistIdOf(item.url) ?: continue
+                        if (!seen.add("p:$id")) continue
+                        hits += YtHit(
+                            kind = YtHit.Kind.PLAYLIST,
+                            id = id,
+                            title = item.name,
+                            author = item.uploaderName ?: "YouTube",
+                        )
+                    }
                 }
-                is PlaylistInfoItem -> {
-                    val id = playlistIdOf(item.url) ?: continue
-                    if (!seen.add("p:$id")) continue
-                    hits += YtHit(
-                        kind = YtHit.Kind.PLAYLIST,
-                        id = id,
-                        title = item.name,
-                        author = item.uploaderName ?: "YouTube",
-                    )
-                }
+                if (hits.size >= limit) break
             }
             if (hits.size >= limit) break
+            val next = page.nextPage ?: break
+            if (pagesFetched >= MAX_SEARCH_PAGES) break
+            page = runCatching { extractor.getPage(next) }.getOrNull() ?: break
+            pagesFetched++
         }
         return hits
     }

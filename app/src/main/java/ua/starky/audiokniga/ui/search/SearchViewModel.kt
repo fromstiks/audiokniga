@@ -7,11 +7,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ua.starky.audiokniga.app
 import ua.starky.audiokniga.data.model.SearchResult
+import ua.starky.audiokniga.data.provider.Relevance
+import ua.starky.audiokniga.data.provider.YouTubeProvider
 import ua.starky.audiokniga.data.repo.SourceOutcome
 
 data class SearchUiState(
@@ -29,9 +34,12 @@ data class SearchUiState(
 ) {
     /** Что показывать в списке с учётом выбранной вкладки. */
     val visibleResults: List<SearchResult>
-        get() = selectedSource
-            ?.let { id -> sources.firstOrNull { it.providerId == id }?.results.orEmpty() }
-            ?: sources.flatMap { it.results }.distinctBy { it.book.id }
+        get() {
+            val results = selectedSource
+                ?.let { id -> sources.firstOrNull { it.providerId == id }?.results.orEmpty() }
+                ?: sources.flatMap { it.results }.distinctBy { it.book.id }
+            return Relevance.rank(results, query)
+        }
 
     /** Ошибка выбранного источника — на вкладке она важнее общего списка проблем. */
     val selectedProblem: String?
@@ -44,8 +52,22 @@ data class SearchUiState(
 class SearchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = application.app.repository
+    private val settings = application.app.settings
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
+
+    /** YouTube можно было выключить в настройках — покажем это прямо в поиске. */
+    val youtubeDisabled: StateFlow<Boolean> = settings.disabledSources
+        .map { YouTubeProvider.ID in it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun enableYouTube() {
+        viewModelScope.launch {
+            settings.setSourceEnabled(YouTubeProvider.ID, true)
+            delay(300)
+            search()
+        }
+    }
 
     /**
      * Две независимые задачи. Раньше была одна, и `search()`, вызванный из отложенной

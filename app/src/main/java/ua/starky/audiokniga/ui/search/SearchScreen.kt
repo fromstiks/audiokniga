@@ -57,6 +57,7 @@ fun SearchScreen(
     onOpenBook: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val youtubeDisabled by viewModel.youtubeDisabled.collectAsStateWithLifecycle()
     val c = Neu.colors
 
     Column(
@@ -108,6 +109,33 @@ fun SearchScreen(
                     inner()
                 },
             )
+        }
+
+        if (youtubeDisabled) {
+            Spacer(Modifier.height(9.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .neuRaised(RoundedCornerShape(14.dp), elevation = 3.dp)
+                    .clickable(onClick = viewModel::enableYouTube)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "YouTube выключен в источниках",
+                    color = c.inkMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "Включить",
+                    color = c.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
 
         if (state.sources.isNotEmpty()) {

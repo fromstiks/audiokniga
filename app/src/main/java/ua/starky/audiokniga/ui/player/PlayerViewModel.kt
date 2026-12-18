@@ -290,11 +290,13 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
     }
 
     fun downloadChapter(chapter: Chapter) {
+        // Сообщение ставим до запуска: у YouTube ссылка разбирается в фоне, и
+        // ошибка разбора не должна затираться сообщением «Качаю».
+        message.value = "Качаю «${chapter.title}»"
         val problem = downloads.download(chapter) { reason ->
             message.value = "Не удалось скачать: $reason"
         }
-        message.value = problem?.let { "Не удалось поставить в очередь: $it" }
-            ?: "Качаю «${chapter.title}»"
+        problem?.let { message.value = "Не удалось поставить в очередь: $it" }
     }
 
     fun removeChapter(chapterId: String) {
@@ -314,11 +316,11 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
                 message.value = "Все главы уже на устройстве"
                 return@launch
             }
+            message.value = "Качаю ${pending.size} ${chapterWord(pending.size)}"
             val problem = downloads.downloadAll(pending) { reason ->
                 message.value = "Не удалось скачать: $reason"
             }
-            message.value = problem?.let { "Не удалось поставить в очередь: $it" }
-                ?: "Качаю ${pending.size} ${chapterWord(pending.size)}"
+            problem?.let { message.value = "Не удалось поставить в очередь: $it" }
         }
     }
 

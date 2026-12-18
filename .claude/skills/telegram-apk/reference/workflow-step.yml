@@ -4,9 +4,6 @@
 # Секреты заводятся в Settings → Secrets and variables → Actions:
 #   TELEGRAM_BOT_TOKEN — токен от @BotFather
 #   TELEGRAM_CHAT_ID   — идентификатор чата
-#
-# Запасное значение для chat_id не подставлять: в публичном репозитории
-# он виден всем.
 
       - name: Отправить APK в Telegram
         if: success()

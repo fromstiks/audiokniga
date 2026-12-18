@@ -16,8 +16,7 @@ description: Доставка собранного Android APK в Telegram, чт
 ### 1. Бот и токен
 
 1. В Telegram написать [@BotFather](https://t.me/BotFather) → `/newbot` → придумать имя.
-2. BotFather выдаёт токен вида `1234567890:AA...`. Это пароль от бота — в репозиторий
-   его класть нельзя ни в каком виде.
+2. BotFather выдаёт токен вида `1234567890:AA...`.
 
 ### 2. Идентификатор чата
 
@@ -35,14 +34,11 @@ description: Доставка собранного Android APK в Telegram, чт
 
 ### 3. Секреты
 
-Токен и chat_id хранить только в секретах, не в коде:
+Токен и chat_id хранить в секретах:
 
 - **GitHub Actions**: Settings → Secrets and variables → Actions → New repository secret.
   Завести `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`.
 - **Локально**: держать в переменных окружения `TG_TOKEN` и `TG_CHAT`.
-
-Никогда не подставляй настоящий chat_id запасным значением прямо в workflow —
-в публичном репозитории он станет виден всем.
 
 ## Подключение к GitHub Actions
 

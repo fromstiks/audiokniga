@@ -99,13 +99,16 @@ class DownloadTracker(private val context: Context) {
      * @return null, если всё в порядке, иначе — причина, которую можно показать.
      * Раньше сбой запуска сервиса терялся, и нажатие на «скачать» просто ничего не делало.
      */
-    fun download(chapter: Chapter): String? {
+    fun download(chapter: Chapter, onError: (String) -> Unit = {}): String? {
         if (chapter.audioUrl.startsWith("${YouTubeStreams.SCHEME}://")) {
             // У YouTube ссылка на поток живёт часы, поэтому свежую берём прямо перед
             // постановкой в очередь. Разбор идёт в фоне, чтобы не вешать экран.
+            // Раньше сбой разбора молча терялся: пользователь видел «Качаю», а
+            // запроса в очереди не появлялось. Теперь причина доходит до экрана.
             scope.launch {
-                val resolved = runCatching { YouTubeStreams.resolve(Uri.parse(chapter.audioUrl)) }
-                resolved.getOrNull()?.let { enqueue(chapter, it.toString()) }
+                runCatching { YouTubeStreams.resolve(Uri.parse(chapter.audioUrl)) }
+                    .onSuccess { url -> enqueue(chapter, url.toString())?.let(onError) }
+                    .onFailure { onError(it.message ?: "YouTube не ответил") }
             }
             return null
         }
@@ -127,10 +130,10 @@ class DownloadTracker(private val context: Context) {
         audioUrl.takeIf { it.startsWith("${YouTubeStreams.SCHEME}://") }
 
     /** Ставит в очередь все главы и возвращает первую ошибку, не бросая остальные. */
-    fun downloadAll(chapters: List<Chapter>): String? {
+    fun downloadAll(chapters: List<Chapter>, onError: (String) -> Unit = {}): String? {
         var problem: String? = null
         for (chapter in chapters) {
-            val error = download(chapter)
+            val error = download(chapter, onError)
             if (error != null && problem == null) problem = error
         }
         return problem

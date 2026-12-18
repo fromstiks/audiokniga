@@ -25,6 +25,30 @@ object Http {
     }
 
     /**
+     * Отдельный клиент для длинных аудиопотоков и скачивания.
+     *
+     * У обычного [client] стоит callTimeout на 40 секунд: для поиска и разбора
+     * ссылок это правильно, но загрузка длинной книги одним запросом не успевает
+     * за это время и обрывается. Загрузчик повторял такой запрос снова и снова —
+     * на медленном соединении прогресс не успевал закрепиться в кэше. Здесь
+     * ограничиваем только простой между чтениями, а не всю загрузку целиком.
+     */
+    val mediaClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .dispatcher(okhttp3.Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 16
+            })
+            .build()
+    }
+
+    /**
      * Часть открытых API (в первую очередь archive.org) режет запросы без внятного
      * User-Agent, поэтому представляемся как обычный браузер и добавляем себя в скобках.
      */

@@ -118,9 +118,13 @@ object YouTubeEngine {
     }
 
     /** Свежий URL аудиопотока. Ссылки YouTube живут часы, поэтому кэш короткий. */
-    fun audioUrl(videoId: String): String {
+    fun audioUrl(videoId: String, forceRefresh: Boolean = false): String {
         val now = System.currentTimeMillis()
-        resolved[videoId]?.let { if (it.expiresAt > now) return it.url }
+        if (!forceRefresh) {
+            resolved[videoId]?.let { if (it.expiresAt > now) return it.url }
+        } else {
+            resolved.remove(videoId)
+        }
 
         ensureInitialized()
         val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl(videoId))

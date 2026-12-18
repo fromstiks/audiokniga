@@ -290,7 +290,9 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
     }
 
     fun downloadChapter(chapter: Chapter) {
-        val problem = downloads.download(chapter)
+        val problem = downloads.download(chapter) { reason ->
+            message.value = "Не удалось скачать: $reason"
+        }
         message.value = problem?.let { "Не удалось поставить в очередь: $it" }
             ?: "Качаю «${chapter.title}»"
     }
@@ -312,7 +314,9 @@ class PlayerViewModel(application: Application, private val bookId: String) : An
                 message.value = "Все главы уже на устройстве"
                 return@launch
             }
-            val problem = downloads.downloadAll(pending)
+            val problem = downloads.downloadAll(pending) { reason ->
+                message.value = "Не удалось скачать: $reason"
+            }
             message.value = problem?.let { "Не удалось поставить в очередь: $it" }
                 ?: "Качаю ${pending.size} ${chapterWord(pending.size)}"
         }

@@ -47,10 +47,14 @@ object DownloadModule {
     }
 
     fun httpDataSourceFactory(): DataSource.Factory =
-        OkHttpDataSource.Factory(Http.client).setUserAgent(Http.USER_AGENT)
+        OkHttpDataSource.Factory(Http.mediaClient).setUserAgent(Http.USER_AGENT)
 
     fun upstreamFactory(context: Context): DataSource.Factory =
         DefaultDataSource.Factory(context.applicationContext, httpDataSourceFactory())
+
+    /** Апстрим загрузчика: YouTube качается несколькими соединениями. */
+    private fun downloadDataSourceFactory(): DataSource.Factory =
+        DownloadUpstreamFactory(Http.mediaClient, Http.USER_AGENT)
 
     fun downloadManager(context: Context): DownloadManager =
         downloadManagerInstance ?: synchronized(this) {
@@ -58,7 +62,7 @@ object DownloadModule {
                 context.applicationContext,
                 databaseProvider(context),
                 cache(context),
-                httpDataSourceFactory(),
+                downloadDataSourceFactory(),
                 Executors.newFixedThreadPool(3),
             ).apply {
                 maxParallelDownloads = 3
